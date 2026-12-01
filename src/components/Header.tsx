@@ -9,6 +9,7 @@ const navLinks = [
   { href: "/", label: "首页" },
   { href: "/models", label: "模型库" },
   { href: "/graph", label: "模型脑图" },
+  { href: "/cards", label: "认知卡片" },
   { href: "/platform", label: "开放平台" },
 ];
 
