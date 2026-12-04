@@ -480,7 +480,7 @@ export default function LearnClient() {
               {people.map((person, i) => (
                 <div
                   key={person.id}
-                  className="learn-avatar group relative flex w-24 flex-col items-center gap-2.5"
+                  className="learn-avatar group relative flex w-28 flex-col items-center gap-2.5"
                   style={{ animation: `learn-rise 520ms ease-out ${Math.min(i, 8) * 45}ms both` }}
                 >
                   <button
@@ -490,7 +490,7 @@ export default function LearnClient() {
                     className="flex flex-col items-center gap-2.5"
                   >
                     <span
-                      className="relative flex h-20 w-20 items-center justify-center rounded-full border text-3xl shadow-lg transition-all duration-300 group-hover:-translate-y-1.5 group-hover:scale-105"
+                      className="relative flex h-24 w-24 items-center justify-center rounded-full border text-4xl shadow-lg transition-all duration-300 group-hover:-translate-y-1.5 group-hover:scale-105"
                       style={{
                         borderColor: manageMode ? "var(--color-primary)" : person.color,
                         background: `color-mix(in srgb, ${person.color} 15%, var(--color-card))`,
@@ -504,9 +504,6 @@ export default function LearnClient() {
                           person.avatar
                         )}
                       </span>
-                      <span className="absolute -bottom-1 -right-1 rounded-full border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold text-text-light">
-                        {manageMode ? "编辑" : person.htmlUrl || person.html ? "HTML" : person.link ? "↗" : "打开"}
-                      </span>
                     </span>
                     <span className="max-w-full truncate text-sm font-semibold text-text">{person.name}</span>
                   </button>
@@ -516,9 +513,9 @@ export default function LearnClient() {
                 <button
                   type="button"
                   onClick={openAdd}
-                  className="group flex w-24 flex-col items-center gap-2.5"
+                  className="group flex w-28 flex-col items-center gap-2.5"
                 >
-                  <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-dashed border-border text-2xl text-text-light transition-all duration-300 group-hover:-translate-y-1.5 group-hover:border-primary/60 group-hover:text-primary">
+                  <span className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-dashed border-border text-3xl text-text-light transition-all duration-300 group-hover:-translate-y-1.5 group-hover:border-primary/60 group-hover:text-primary">
                     ＋
                   </span>
                   <span className="text-xs text-text-light">添加</span>
