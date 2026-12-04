@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import ModelCard from "@/components/ModelCard";
 import { categories, models, difficultyLabels } from "@/lib/models-data";
@@ -44,6 +45,10 @@ export default function ModelsPageClient() {
         <p className="text-text-secondary mt-2">
           共收录 {models.length} 个思维模型，覆盖 {categories.length} 大分类
         </p>
+        <div className="mt-4 inline-flex rounded-xl border border-border bg-surface-alt p-1">
+          <Link href="/models" className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white">列表</Link>
+          <Link href="/graph" className="rounded-lg px-3 py-1.5 text-sm font-medium text-text-secondary hover:text-text">脑图</Link>
+        </div>
       </div>
 
       {/* Search */}

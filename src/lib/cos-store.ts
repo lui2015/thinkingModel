@@ -1,0 +1,78 @@
+import COS from "cos-nodejs-sdk-v5";
+import { randomUUID } from "node:crypto";
+import { promisify } from "node:util";
+
+const BUCKET = process.env.COS_BUCKET || "lyman-1258661753";
+const REGION = process.env.COS_REGION || "ap-guangzhou";
+const PREFIX = process.env.LEARN_COS_PREFIX || "thinkingmodel/learn";
+const STATE_KEY = `${PREFIX}/people.json`;
+
+let cosClient: COS | null = null;
+
+function client(): COS {
+  const SecretId = process.env.COS_SECRET_ID;
+  const SecretKey = process.env.COS_SECRET_KEY;
+  if (!SecretId || !SecretKey) throw new Error("COS credentials are not configured");
+  if (!cosClient) cosClient = new COS({ SecretId, SecretKey });
+  return cosClient;
+}
+
+type PutParams = Parameters<COS["putObject"]>[0];
+type GetParams = Parameters<COS["getObject"]>[0];
+
+export function publicUrl(key: string) {
+  return `https://${BUCKET}.cos.${REGION}.myqcloud.com/${key}`;
+}
+
+async function put(
+  key: string,
+  body: Buffer | string,
+  contentType: string,
+  acl: "public-read" | "private",
+  contentDisposition?: string,
+) {
+  const c = client();
+  const putObject = promisify(c.putObject.bind(c)) as (params: PutParams) => Promise<unknown>;
+  await putObject({
+    Bucket: BUCKET,
+    Region: REGION,
+    Key: key,
+    Body: body,
+    ContentType: contentType,
+    ACL: acl,
+    ...(contentDisposition ? { ContentDisposition: contentDisposition } : {}),
+  });
+}
+
+async function get(key: string): Promise<Buffer | string> {
+  const c = client();
+  const getObject = promisify(c.getObject.bind(c)) as (params: GetParams) => Promise<{ Body?: Buffer | string }>;
+  const result = await getObject({ Bucket: BUCKET, Region: REGION, Key: key });
+  return result.Body || "";
+}
+
+export async function readLearnState(): Promise<unknown[]> {
+  try {
+    const raw = await get(STATE_KEY);
+    const parsed: unknown = JSON.parse(raw.toString("utf8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    const cosError = error as { code?: string; statusCode?: number };
+    if (cosError?.code === "NoSuchKey" || cosError?.statusCode === 404) return [];
+    throw error;
+  }
+}
+
+export async function writeLearnState(people: unknown[]): Promise<void> {
+  await put(STATE_KEY, JSON.stringify(people), "application/json; charset=utf-8", "private");
+}
+
+export type LearnUploadKind = "avatar" | "html";
+
+export async function uploadLearnFile(kind: LearnUploadKind, data: Buffer, contentType: string) {
+  const ext = kind === "avatar" ? "webp" : "html";
+  const id = randomUUID().replace(/-/g, "").slice(0, 16);
+  const key = `${PREFIX}/${kind}s/${id}.${ext}`;
+  await put(key, data, contentType, "public-read", "inline");
+  return { key, url: publicUrl(key) };
+}

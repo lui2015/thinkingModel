@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   basePath: "/thinkingModel",
   assetPrefix: "/thinkingModel",
   // Excel 处理含动态依赖，交给 Node 运行时直接加载，避免打包进 server bundle
-  serverExternalPackages: ["exceljs"],
+  serverExternalPackages: ["exceljs", "cos-nodejs-sdk-v5"],
 };
 
 export default nextConfig;

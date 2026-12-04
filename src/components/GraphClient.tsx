@@ -329,6 +329,10 @@ export default function GraphClient() {
         <p className="text-text-secondary">
           按「分类 → 主题簇 → 模型」四层梳理 {models.length} 个思维模型，每个主题簇都有一句记忆锚点，方便成组记忆
         </p>
+        <div className="mt-4 inline-flex rounded-xl border border-border bg-surface-alt p-1">
+          <Link href="/models" className="rounded-lg px-3 py-1.5 text-sm font-medium text-text-secondary hover:text-text">列表</Link>
+          <Link href="/graph" className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white">脑图</Link>
+        </div>
       </div>
 
       {/* 统计条 */}

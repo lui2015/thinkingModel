@@ -330,6 +330,8 @@ html {
   opacity: 0;
   pointer-events: none;
 }
+/* 侧牌只作装饰：不响应悬停、点击或拖拽，只有中间大卡片可操作 */
+.ic-fan-card.is-side { pointer-events: none; }
 .ic-fan-card.is-side::after {
   content: "";
   position: absolute; inset: 0; z-index: 5;
@@ -654,5 +656,11 @@ html {
   .ic-3d, .ic-fan-card, .ic-fan-deck { transition-duration: 1ms; }
   .ic-fan-spark, .ic-fan-card, .ic-zoom-card { animation-duration: 1ms; }
   .ic-fan-stage[data-shuffle] .ic-fan-card { transition-duration: 1ms; transition-delay: 0ms; }
+  .learn-avatar { animation: none !important; }
+}
+
+@keyframes learn-rise {
+  from { opacity: 0; transform: translateY(14px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 

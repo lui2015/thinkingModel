@@ -250,6 +250,8 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const [source, setSource] = useState<DeckSource>("library");
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [shufflePhase, setShufflePhase] = useState<null | "gather" | "split" | "riffle" | "land" | "deal">(null);
@@ -275,8 +277,8 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const wheelAccum = useRef(0);
   const wheelLastAt = useRef(0);
   const wheelCooldown = useRef(0);
-  /** 上次因为鼠标移到某张牌而居中时的坐标。牌自己滑到光标下时不算，避免连着被带着跑 */
-  const hoverAt = useRef<{ x: number; y: number } | null>(null);
+  /** 当前指针是否在中间大卡片上：空白区域和侧牌上的滚轮不再切牌 */
+  const hoveringActive = useRef(false);
 
   /** 单击动作延后执行，给双击留出判定窗口；双击时取消耗时任务，避免放大与翻面同时发生 */
   const cancelClick = useCallback(() => {
@@ -388,22 +390,6 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     goTo((safeIndex + dir + deck.length) % deck.length);
   }, [deck.length, goTo, safeIndex]);
 
-  const pick = useCallback((offset: number) => {
-    if (!offset || deck.length < 2) return;
-    goTo((safeIndex + offset + deck.length) % deck.length);
-  }, [deck.length, goTo, safeIndex]);
-
-  /** 鼠标落到某张牌上时，沿现有弧线把它滑到正中，不锁死后续移动 */
-  const focusCard = useCallback((cardIndex: number) => {
-    if (shufflePhase || lock.current || deck.length < 2) return;
-    cancelClick();
-    setFlipped(false);
-    setIndex((current) => {
-      const normalized = ((current % deck.length) + deck.length) % deck.length;
-      return normalized === cardIndex ? current : cardIndex;
-    });
-  }, [cancelClick, deck.length, shufflePhase]);
-
   /** 洗牌：收拢成一叠 → 左右拆开 → 交错落下 → 再扇开到新的一张 */
   const shuffle = useCallback(() => {
     if (deck.length < 2 || lock.current) return;
@@ -437,19 +423,6 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const toggleFlip = useCallback(() => {
     if (!lock.current) setFlipped((f) => !f);
   }, []);
-
-  /** 双击：中央牌原地翻面；侧牌先成为主牌，再直接展示背面 */
-  const flipCard = useCallback((offset: number) => {
-    if (!offset) {
-      setFlipped((f) => !f);
-      return;
-    }
-    if (lock.current || deck.length < 2) return;
-    lock.current = true;
-    setIndex((safeIndex + offset + deck.length) % deck.length);
-    setFlipped(true);
-    timers.current.push(window.setTimeout(() => { lock.current = false; }, 280));
-  }, [deck.length, safeIndex]);
 
   const closeZoom = useCallback(() => {
     cancelClick();
@@ -509,6 +482,8 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     if (!nodes.length) return;
     const onWheel = (e: WheelEvent) => {
       if (panelOpen || deck.length < 2 || !current) return;
+      const inFan = stageRef.current?.contains(e.target as Node) ?? false;
+      if (inFan && !hoveringActive.current) return;
       const dominant = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       const delta = dominant * unit;
@@ -565,6 +540,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const onFanPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lock.current) return;
     if ((e.target as HTMLElement).closest("a, button")) return;
+    if (!(e.target as HTMLElement).closest(".ic-fan-card.is-active")) return;
     dragStart.current = { x: e.clientX, id: e.pointerId };
     dragMoved.current = false;
   };
@@ -595,7 +571,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const onFanPointerLeave = () => {
     releaseDrag();
     dragMoved.current = false;
-    hoverAt.current = null;
+    hoveringActive.current = false;
   };
 
   const submitForm = (e: React.FormEvent) => {
@@ -650,8 +626,45 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
         className="relative overflow-hidden border-b border-border"
         style={{ background: "linear-gradient(to bottom, var(--hero-from), var(--hero-via) 60%, var(--hero-to))" }}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-7">
-          <div className="flex flex-wrap items-start justify-between gap-5">
+        <div className={`max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 ${introOpen ? "pt-10 pb-7" : "py-3"}`}>
+          {!introOpen ? (
+            <button
+              type="button"
+              onClick={() => { setIntroOpen(true); setFiltersOpen(true); }}
+              aria-expanded={false}
+              className="group flex w-full items-center justify-between gap-4 rounded-2xl border border-border bg-card/80 px-4 py-3 text-left shadow-sm backdrop-blur transition-all hover:border-primary/40 hover:shadow-md"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">✦</span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-bold text-text">认知卡片</span>
+                  <span className="block truncate text-xs text-text-light">
+                    把 {cards.length} 个思维模型翻成随手刷的洞察卡 · 点击展开
+                  </span>
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-alt px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors group-hover:text-text">
+                展开
+                <svg className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 9l6 6 6-6" />
+                </svg>
+              </span>
+            </button>
+          ) : (
+            <>
+              <div className="mb-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIntroOpen(false)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-text-secondary hover:text-text hover:border-primary/40 transition-colors"
+                >
+                  收起
+                  <svg className="h-3.5 w-3.5 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+              <div className="flex flex-wrap items-start justify-between gap-5">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-bold tracking-wide">
                 ✦ DAILY INSIGHT
@@ -679,56 +692,79 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
             </div>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <div className="inline-flex rounded-xl border border-border bg-card p-1">
-              <button
-                type="button"
-                onClick={() => { resetDeck(); setSource("library"); }}
-                className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${source === "library" ? "bg-primary/10 text-primary" : "text-text-secondary hover:text-text"}`}
-              >
-                精选卡片 <span className="text-xs opacity-70">{cards.length}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { resetDeck(); setSource("mine"); }}
-                className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${source === "mine" ? "bg-primary/10 text-primary" : "text-text-secondary hover:text-text"}`}
-              >
-                我的卡片 <span className="text-xs opacity-70">{custom.length}</span>
-              </button>
-            </div>
-            <div className="relative min-w-[180px] flex-1 max-w-xs">
-              <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-light" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <div className="mt-7">
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-text-secondary hover:text-text hover:border-primary/40 transition-colors"
+            >
+              <svg className={`h-3.5 w-3.5 transition-transform ${filtersOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 9l6 6 6-6" />
               </svg>
-              <input
-                value={query}
-                onChange={(e) => { resetDeck(); setQuery(e.target.value); }}
-                placeholder="搜索卡片内容…"
-                className="w-full rounded-xl border border-border bg-card pl-9 pr-3 py-2 text-sm text-text placeholder:text-text-light focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
-          </div>
+              {filtersOpen ? "收起筛选" : "筛选卡片"}
+              {(source !== "library" || category !== "all" || Boolean(query.trim())) && (
+                <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+              )}
+            </button>
 
-          {source === "library" && (
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => { resetDeck(); setCategory("all"); }}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${category === "all" ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-text-secondary hover:text-text"}`}
-              >
-                ✨ 全部
-              </button>
-              {categories.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => { resetDeck(); setCategory(c.id); }}
-                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${category === c.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-text-secondary hover:text-text"}`}
-                >
-                  {c.icon} {c.name}
-                </button>
-              ))}
-            </div>
+            {filtersOpen && (
+              <>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <div className="inline-flex rounded-xl border border-border bg-card p-1">
+                    <button
+                      type="button"
+                      onClick={() => { resetDeck(); setSource("library"); }}
+                      className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${source === "library" ? "bg-primary/10 text-primary" : "text-text-secondary hover:text-text"}`}
+                    >
+                      精选卡片 <span className="text-xs opacity-70">{cards.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { resetDeck(); setSource("mine"); }}
+                      className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${source === "mine" ? "bg-primary/10 text-primary" : "text-text-secondary hover:text-text"}`}
+                    >
+                      我的卡片 <span className="text-xs opacity-70">{custom.length}</span>
+                    </button>
+                  </div>
+                  <div className="relative min-w-[180px] flex-1 max-w-xs">
+                    <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-light" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                      value={query}
+                      onChange={(e) => { resetDeck(); setQuery(e.target.value); }}
+                      placeholder="搜索卡片内容…"
+                      className="w-full rounded-xl border border-border bg-card pl-9 pr-3 py-2 text-sm text-text placeholder:text-text-light focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    />
+                  </div>
+                </div>
+
+                {source === "library" && (
+                  <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      onClick={() => { resetDeck(); setCategory("all"); }}
+                      className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${category === "all" ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-text-secondary hover:text-text"}`}
+                    >
+                      ✨ 全部
+                    </button>
+                    {categories.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => { resetDeck(); setCategory(c.id); }}
+                        className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${category === c.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-text-secondary hover:text-text"}`}
+                      >
+                        {c.icon} {c.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+            </>
           )}
         </div>
       </section>
@@ -761,7 +797,6 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                   const depth = Math.min(abs, 3);
                   const toRight = offset > 0;
                   const riffleI = (3 - depth) * 2 + (toRight ? 1 : 0);
-                  const cardIndex = (safeIndex + offset + deck.length) % deck.length;
                   return (
                     <div
                       key={card.id}
@@ -769,7 +804,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                       data-abs={abs}
                       data-edge={edge ? "1" : "0"}
                       data-side={toRight ? "r" : "l"}
-                      aria-hidden={edge || undefined}
+                      aria-hidden={!active || undefined}
                       style={{
                         ...(active ? {} : paletteStyle(card.paletteId)),
                         "--fan-offset": offset,
@@ -787,27 +822,21 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                           : `calc(${offset} * 2.2deg - 6deg)`,
                         zIndex: edge ? 0 : 20 - depth,
                       } as React.CSSProperties}
-                      onPointerEnter={(e) => {
-                        if (edge || !offset || dragStart.current || dragMoved.current) return;
-                        const prev = hoverAt.current;
-                        if (prev && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 10) return;
-                        hoverAt.current = { x: e.clientX, y: e.clientY };
-                        focusCard(cardIndex);
-                      }}
+                      onPointerEnter={() => { if (active) hoveringActive.current = true; }}
+                      onPointerLeave={() => { if (active) hoveringActive.current = false; }}
                       onClick={(e) => {
+                        if (!active) return;
                         if (dragMoved.current) { cancelClick(); return; }
                         if (e.detail > 1) return;
-                        scheduleClick(() => {
-                          if (!active) pick(offset);
-                          setZoomed(true);
-                        });
+                        scheduleClick(() => setZoomed(true));
                       }}
                       onDoubleClick={(e) => {
+                        if (!active) return;
                         e.preventDefault();
                         e.stopPropagation();
                         cancelClick();
                         if (dragMoved.current) return;
-                        flipCard(offset);
+                        toggleFlip();
                       }}
                       onKeyDown={active ? (e) => {
                         if (e.key === "Enter") {
@@ -818,9 +847,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                       } : undefined}
                       role={active ? "button" : undefined}
                       tabIndex={active ? 0 : undefined}
-                      aria-label={active
-                        ? `放大第 ${rank} 张：${card.title}（双击翻面、滚轮切换）`
-                        : `切到第 ${rank} 张：${card.title}（单击放大、双击翻面）`}
+                      aria-label={active ? `放大第 ${rank} 张：${card.title}（双击翻面、滚轮切换）` : undefined}
                     >
                       {active ? (
                         <div className={`ic-3d ${flipped ? "is-flipped" : ""}`}>
@@ -903,7 +930,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
               </button>
             </div>
             <p className="mt-3 text-center text-xs text-text-light">
-              鼠标移到卡片上即居中 · 滚轮 / 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
+              在大卡片上滚轮 / 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
             </p>
           </>
         )}
@@ -1142,13 +1169,13 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
               e.preventDefault();
               e.stopPropagation();
               cancelClick();
-              flipCard(0);
+              toggleFlip();
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
                 e.stopPropagation();
-                flipCard(0);
+                toggleFlip();
               }
             }}
           >
