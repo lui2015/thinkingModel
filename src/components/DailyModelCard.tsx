@@ -12,6 +12,8 @@ import {
 interface DailyModelCardProps {
   initialModel: MentalModel;
   models: MentalModel[];
+  /** 服务端按 UTC 生成，避免静态页与客户端本地时区不同导致水合文本不一致 */
+  dateLabel: string;
 }
 
 // 使颜色更深/更浅（用于渐变端点），简单的 rgb mix
@@ -24,15 +26,30 @@ function mixWithBlack(hex: string, ratio = 0.3): string {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 
-function formatDate(d: Date): string {
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
-
 const PARTICLE_COUNT = 14;
 
-export default function DailyModelCard({ initialModel, models }: DailyModelCardProps) {
+/** 用种子生成光斑偏移：渲染期保持纯函数，SSR 与客户端结果一致 */
+function makeParticles(seed: number) {
+  let state = seed * 9301 + 49297;
+  const rand = () => {
+    state = (state * 9301 + 49297) % 233280;
+    return state / 233280;
+  };
+  return Array.from({ length: PARTICLE_COUNT }).map(() => {
+    const angle = rand() * Math.PI * 2;
+    const distance = 60 + rand() * 90;
+    const size = 4 + rand() * 6;
+    const delay = rand() * 120;
+    return {
+      px: `${Math.cos(angle) * distance}px`,
+      py: `${Math.sin(angle) * distance}px`,
+      size,
+      delay,
+    };
+  });
+}
+
+export default function DailyModelCard({ initialModel, models, dateLabel }: DailyModelCardProps) {
   const [model, setModel] = useState<MentalModel>(initialModel);
   // idle = 稳定；out = 翻出；in = 翻入
   const [phase, setPhase] = useState<"idle" | "out" | "in">("idle");
@@ -40,28 +57,13 @@ export default function DailyModelCard({ initialModel, models }: DailyModelCardP
   const lockRef = useRef(false);
 
   const category = useMemo(() => getCategoryById(model.category), [model.category]);
-  const today = useMemo(() => formatDate(new Date()), []);
 
   const catColor = category?.color ?? "#6C5CE7";
   const gradientFrom = catColor;
   const gradientTo = mixWithBlack(catColor, 0.45);
 
-  // 预生成随机粒子偏移（只随 burstKey 变化）
-  const particles = useMemo(() => {
-    return Array.from({ length: PARTICLE_COUNT }).map(() => {
-      const angle = Math.random() * Math.PI * 2;
-      const distance = 60 + Math.random() * 90;
-      const size = 4 + Math.random() * 6;
-      const delay = Math.random() * 120;
-      return {
-        px: `${Math.cos(angle) * distance}px`,
-        py: `${Math.sin(angle) * distance}px`,
-        size,
-        delay,
-      };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [burstKey]);
+  // 预生成粒子偏移（只随 burstKey 变化，SSR 与客户端一致）
+  const particles = useMemo(() => makeParticles(burstKey), [burstKey]);
 
   const pickRandom = useCallback(() => {
     if (models.length <= 1) return model;
@@ -139,7 +141,7 @@ export default function DailyModelCard({ initialModel, models }: DailyModelCardP
               <span>✨</span>
               <span>每日一模型</span>
             </span>
-            <span className="text-xs text-white/60 tabular-nums">{today}</span>
+            <span className="text-xs text-white/60 tabular-nums">{dateLabel}</span>
           </div>
 
           {/* 换一个按钮 + 粒子爆发点 */}

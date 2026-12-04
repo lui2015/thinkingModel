@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ModelCard from "@/components/ModelCard";
 import DailyModelCard from "@/components/DailyModelCard";
+import LuopanThoughtCard from "@/components/LuopanThoughtCard";
 import {
   categories,
   models,
@@ -8,73 +9,33 @@ import {
   getDailyModel,
   getLatestModels,
 } from "@/lib/models-data";
+import { getLuopanFallbackPool, luopanMeta } from "@/lib/luopan-quotes";
+
+/** 今日金句按 UTC 日期变化，每小时重新生成一次静态页 */
+export const revalidate = 3600;
 
 export default function HomePage() {
   const featured = getFeaturedModels();
   const daily = getDailyModel();
   const latest = getLatestModels(6);
+  const luopanPool = getLuopanFallbackPool(24);
+  const initialQuotes = luopanPool.slice(0, 6);
+  const fallbackPool = luopanPool.slice(6);
+  const nowUtc = new Date();
+  const dailyDateLabel = `${nowUtc.getUTCFullYear()}.${String(nowUtc.getUTCMonth() + 1).padStart(2, "0")}.${String(nowUtc.getUTCDate()).padStart(2, "0")}`;
 
   return (
     <div className="min-h-screen">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden" style={{ background: "linear-gradient(to bottom right, var(--hero-from), var(--hero-via), var(--hero-to))" }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 sm:pt-24 sm:pb-28">
-          <div className="text-center max-w-3xl mx-auto">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-text tracking-tight">
-              掌握
-              <span className="text-primary">思维模型</span>
-              <br />
-              升级你的认知操作系统
-            </h1>
-            <p className="mt-6 text-lg sm:text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto">
-              整合人类最优秀的思维框架，通过通俗介绍、有趣案例和实战指引，
-              帮助你建立多元思维模型，做出更好的决策。
-            </p>
-
-            {/* Search */}
-            <div className="mt-10 max-w-xl mx-auto">
-              <Link
-                href="/models"
-                className="flex items-center gap-3 bg-card border border-border rounded-2xl px-5 py-4 shadow-sm hover:shadow-md hover:border-primary/30 transition-all group"
-              >
-                <svg className="w-5 h-5 text-text-light group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                <span className="text-text-light group-hover:text-text-secondary transition-colors">
-                  搜索思维模型...
-                </span>
-              </Link>
-            </div>
-
-            {/* Stats */}
-            <div className="mt-10 flex items-center justify-center gap-8 sm:gap-12 text-sm">
-              <div>
-                <span className="text-3xl font-bold text-primary">{models.length}</span>
-                <p className="text-text-secondary mt-1">思维模型</p>
-              </div>
-              <div className="w-px h-10 bg-border" />
-              <div>
-                <span className="text-3xl font-bold text-secondary">{categories.length}</span>
-                <p className="text-text-secondary mt-1">模型分类</p>
-              </div>
-              <div className="w-px h-10 bg-border" />
-              <div>
-                <span className="text-3xl font-bold text-accent-dark">实战</span>
-                <p className="text-text-secondary mt-1">案例驱动</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Decorative elements */}
-        <div className="absolute top-20 left-10 text-6xl opacity-10 animate-pulse">🧠</div>
-        <div className="absolute bottom-20 right-10 text-6xl opacity-10 animate-pulse delay-700">💡</div>
-        <div className="absolute top-40 right-20 text-4xl opacity-10 animate-pulse delay-300">🎯</div>
-      </section>
+      <h1 className="sr-only">思维模型库首页 · 每日一模型与罗胖思考</h1>
 
       {/* Daily Model */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8 relative z-10">
-        <DailyModelCard initialModel={daily} models={models} />
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+        <DailyModelCard initialModel={daily} models={models} dateLabel={dailyDateLabel} />
+      </section>
+
+      {/* 罗胖思考 · 60 秒 · 多张卡组 */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        <LuopanThoughtCard initialQuotes={initialQuotes} fallbackPool={fallbackPool} meta={luopanMeta} />
       </section>
 
       {/* Category Navigation */}
