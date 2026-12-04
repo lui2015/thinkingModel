@@ -261,7 +261,9 @@ html {
   overflow: hidden;
   border-radius: 28px;
   isolation: isolate;
-  perspective: 1600px;
+  /* 整块舞台合成成一张图再画。否则阴影和模糊光会在牌横移后粘在右上角 */
+  -webkit-mask-image: linear-gradient(#000, #000);
+  mask-image: linear-gradient(#000, #000);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -282,13 +284,12 @@ html {
   width: min(78vw, 780px); aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, var(--fan-accent-soft, #fff) 0%, transparent 68%);
-  opacity: .22; filter: blur(24px);
+  background: radial-gradient(circle, color-mix(in srgb, var(--fan-accent-soft, #fff) 55%, transparent) 0%, transparent 62%);
+  opacity: .45;
 }
 .ic-fan-spark {
   position: absolute; width: 6px; height: 6px; border-radius: 50%;
   background: var(--fan-accent-soft, #fff);
-  box-shadow: 0 0 14px 3px var(--fan-accent, #fff);
   pointer-events: none; animation: ic-float 4.6s ease-in-out infinite;
 }
 .ic-fan-spark-a { left: 11%; top: 26%; }
@@ -297,8 +298,8 @@ html {
 
 .ic-fan-deck {
   position: absolute; inset: 0;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateX(var(--drag-x, 0px));
+  /* 只用平面位移。3D 旋转会让牌外的阴影在横移后清不掉 */
+  transform: translateX(var(--drag-x, 0px));
   transition: transform 240ms ease-out;
 }
 .ic-fan-card {
@@ -307,54 +308,77 @@ html {
   width: min(26vw, 260px); min-width: 150px;
   aspect-ratio: 9 / 16;
   container-type: inline-size;
-  perspective: 1600px;
   transform-origin: 50% 82%;
+  opacity: 1;
   transform:
-    translate(-50%, -50%)
-    translateX(calc(var(--fan-step) * var(--fan-offset, 0)))
-    translateY(var(--fan-arc, 0px))
-    translateZ(var(--fan-z, 0px))
+    translate(
+      calc(-50% + var(--fan-step) * var(--fan-offset, 0)),
+      calc(-50% + var(--fan-arc, 0px))
+    )
     rotate(calc(var(--fan-rot, 0deg) * var(--fan-angle-factor, 1)))
     scale(calc(var(--fan-scale, 1) * var(--hover-scale, 1)));
   transition:
-    transform 660ms cubic-bezier(.2, .85, .2, 1) var(--fan-delay, 0ms),
-    filter 280ms ease, opacity 280ms ease;
-  animation: ic-deal-in 620ms cubic-bezier(.16, 1, .3, 1) both;
+    transform 420ms cubic-bezier(.22, 1, .32, 1),
+    opacity 240ms ease;
   cursor: zoom-in;
 }
-.ic-fan-card.is-side { filter: saturate(.88) brightness(.84); }
+/* 新挂上的边缘牌从 0 开始，避免 opacity 过渡先闪出一帧再淡掉 */
+@starting-style {
+  .ic-fan-card[data-edge="1"] { opacity: 0; }
+}
+.ic-fan-card[data-edge="1"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.ic-fan-card.is-side::after {
+  content: "";
+  position: absolute; inset: 0; z-index: 5;
+  border-radius: 5cqw;
+  background: rgba(8, 6, 20, .14);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
 .ic-fan-card.is-side:hover {
   --hover-scale: 1.045;
-  filter: saturate(1.08) brightness(1.06);
 }
+.ic-fan-card.is-side:hover::after { opacity: 0; }
 .ic-fan-card.is-side:hover .ic-face {
-  box-shadow: 0 34px 70px -18px var(--ic-color), 0 0 0 2px var(--ic-soft) inset;
+  box-shadow: 0 12px 20px -14px var(--ic-color), 0 0 0 2px var(--ic-soft) inset;
 }
-.ic-fan-card.is-active { cursor: zoom-in; }
+.ic-fan-card.is-active { cursor: zoom-in; perspective: 1600px; }
 .ic-fan-card.is-active:active { cursor: grabbing; }
 .ic-fan-card.is-active .ic-face {
   box-shadow:
-    0 42px 90px -26px rgba(0,0,0,.72),
-    0 0 0 1px var(--fan-accent-soft, rgba(255,255,255,.4)),
-    0 0 70px -12px var(--fan-accent, #fff);
+    0 16px 28px -18px rgba(0,0,0,.55),
+    0 0 0 1px var(--fan-accent-soft, rgba(255,255,255,.45));
 }
-.ic-fan-sheen {
-  position: absolute; inset: 0; z-index: 6;
-  border-radius: 5cqw; overflow: hidden; pointer-events: none;
+
+/* 洗牌：收拢 → 拆成左右两叠 → 交错抛起再落下 → 重新扇开。只用位移，不额外加模糊光 */
+.ic-fan-stage[data-shuffle] .ic-fan-deck { pointer-events: none; }
+.ic-ctrl-main.is-busy { pointer-events: none; }
+.ic-fan-stage[data-shuffle="gather"] .ic-fan-card {
+  transform: translate(-50%, calc(-50% + var(--fan-offset, 0) * 1px)) rotate(calc(var(--fan-offset, 0) * 1.6deg)) scale(.92);
+  transition: transform 280ms cubic-bezier(.2, .85, .2, 1);
+  transition-delay: calc(var(--abs, 0) * 14ms);
 }
-.ic-fan-sheen::after {
-  content: ""; position: absolute; inset: -40%;
-  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.7) 50%, transparent 58%);
-  transform: translateX(-120%) skewX(-14deg);
-  animation: ic-sheen-sweep 880ms cubic-bezier(.2,.8,.2,1) forwards;
+.ic-fan-stage[data-shuffle="split"] .ic-fan-card {
+  transform: translate(var(--pile-x), -51%) rotate(var(--pile-rot)) scale(.9);
+  transition: transform 300ms cubic-bezier(.18, .9, .22, 1);
+  transition-delay: calc((3 - var(--abs, 0)) * 16ms);
 }
-.ic-fan-card.is-flipped .ic-fan-sheen { display: none; }
-.ic-fan-wave {
-  position: absolute; left: 0; right: 0; top: 18%; height: 64%;
-  z-index: 30; pointer-events: none; opacity: .5; mix-blend-mode: screen;
-  background: linear-gradient(100deg, transparent 30%, var(--fan-accent-soft, #fff) 50%, transparent 70%);
-  transform: translateX(-120%);
-  animation: ic-wave-sweep 720ms cubic-bezier(.2,.8,.2,1) forwards;
+.ic-fan-stage[data-shuffle="riffle"] .ic-fan-card {
+  transform: translate(calc(-50% + var(--riffle-kick, 0px)), calc(-50% - 76px)) rotate(calc(var(--fan-offset, 0) * .8deg)) scale(.95);
+  transition: transform 180ms cubic-bezier(.2, .75, .2, 1);
+  transition-delay: calc(var(--riffle-i, 0) * 36ms);
+}
+.ic-fan-stage[data-shuffle="land"] .ic-fan-card {
+  transform: translate(-50%, -50%) rotate(calc(var(--fan-offset, 0) * .4deg)) scale(.93);
+  transition: transform 200ms cubic-bezier(.2, .85, .3, 1);
+  transition-delay: calc(var(--riffle-i, 0) * 36ms);
+}
+.ic-fan-stage[data-shuffle="deal"] .ic-fan-card {
+  transition: transform 440ms cubic-bezier(.16, 1, .3, 1), opacity 200ms ease;
+  transition-delay: calc((6 - var(--riffle-i, 0)) * 22ms);
 }
 
 .ic-3d {
@@ -370,9 +394,12 @@ html {
   inset: 0;
   border-radius: 5cqw;
   overflow: hidden;
+  box-shadow: 0 10px 18px -14px rgba(0, 0, 0, .4), 0 0 0 1px rgba(0, 0, 0, .05);
+}
+/* 只在真正翻面的那张上裁背面，侧牌如果也裁，3D 父层会把它们画成空的深色方块 */
+.ic-3d .ic-face {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  box-shadow: 0 30px 70px -28px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .05);
 }
 .ic-front { background: var(--ic-bg); color: #1c1c20; }
 .ic-back {
@@ -487,6 +514,18 @@ html {
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px;
 }
 .ic-zoom-card:focus-visible { outline: 2px solid #fff; outline-offset: 8px; border-radius: 5cqw; }
+.ic-export-host {
+  position: fixed;
+  left: -4000px;
+  top: 0;
+  width: 360px;
+  height: 640px;
+  container-type: inline-size;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ic-export-host .ic-face { box-shadow: none; }
+.ic-export-host .ic-back { transform: none; backface-visibility: visible; }
 .ic-fan-card:focus-visible { outline: 2px solid var(--fan-accent-soft, #fff); outline-offset: 8px; }
 @keyframes ic-zoom-pop {
   from { transform: scale(.84) translateY(22px); }
@@ -585,27 +624,12 @@ html {
 .ic-back-link { display: inline-flex; align-items: center; margin-top: 3.6cqw; padding: 2cqw 3.4cqw; border-radius: 999px; background: #fff; color: var(--ic-deep); font-size: 2.8cqw; font-weight: 800; text-decoration: none; }
 .ic-back-foot { margin-top: auto; padding-top: 3.4cqw; text-align: center; font-size: 2.3cqw; color: rgba(255,255,255,.65); }
 
-/* 扇形牌阵：发牌入场 / 扫光 / 洗牌光波 / 漂浮光点 */
-@keyframes ic-deal-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes ic-sheen-sweep {
-  0%   { transform: translateX(-120%) skewX(-14deg); opacity: 0; }
-  25%  { opacity: .85; }
-  100% { transform: translateX(120%) skewX(-14deg); opacity: 0; }
-}
-@keyframes ic-wave-sweep {
-  0%   { transform: translateX(-120%); opacity: 0; }
-  30%  { opacity: .5; }
-  100% { transform: translateX(120%); opacity: 0; }
-}
 @keyframes ic-float {
   0%, 100% { transform: translateY(0); opacity: .35; }
   50%      { transform: translateY(-16px); opacity: .9; }
 }
 
-/* 窄屏只展开 3 张，避免牌面过小或溢出 */
+/* 窄屏只展开 3 张。用透明度收起外侧牌，这样滑进来时能跟着过渡，而不是突然出现 */
 @media (max-width: 820px) {
   .ic-fan-stage { height: clamp(360px, 72dvh, 520px); min-height: 360px; }
   .ic-fan-card {
@@ -613,13 +637,22 @@ html {
     --fan-step: min(22vw, 90px);
     width: min(42vw, 210px);
   }
-  .ic-fan-card[data-abs="2"], .ic-fan-card[data-abs="3"] { display: none; }
+  .ic-fan-card[data-abs="2"],
+  .ic-fan-card[data-abs="3"],
+  .ic-fan-card[data-abs="4"],
+  .ic-fan-stage[data-shuffle] .ic-fan-card[data-abs="2"],
+  .ic-fan-stage[data-shuffle] .ic-fan-card[data-abs="3"],
+  .ic-fan-stage[data-shuffle] .ic-fan-card[data-abs="4"] {
+    opacity: 0;
+    pointer-events: none;
+  }
   .ic-zoom { gap: 10px; padding: 8px 10px 12px; }
   .ic-zoom-hint { font-size: .68rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ic-3d, .ic-fan-card, .ic-fan-deck { transition-duration: 1ms; }
-  .ic-fan-sheen::after, .ic-fan-wave, .ic-fan-spark, .ic-fan-card, .ic-zoom-card { animation-duration: 1ms; }
+  .ic-fan-spark, .ic-fan-card, .ic-zoom-card { animation-duration: 1ms; }
+  .ic-fan-stage[data-shuffle] .ic-fan-card { transition-duration: 1ms; transition-delay: 0ms; }
 }
 

@@ -15,6 +15,7 @@ import {
   splitTitle,
   type InsightCard,
 } from "@/lib/insight-cards";
+import { captureCardPng } from "@/lib/capture-card";
 
 interface CategoryOption {
   id: string;
@@ -251,7 +252,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [waveKey, setWaveKey] = useState(0);
+  const [shufflePhase, setShufflePhase] = useState<null | "gather" | "split" | "riffle" | "land" | "deal">(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("form");
   const [form, setForm] = useState(emptyForm);
@@ -259,6 +260,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const [fileName, setFileName] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [zoomed, setZoomed] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const lock = useRef(false);
   const timers = useRef<number[]>([]);
@@ -266,12 +268,15 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<HTMLDivElement>(null);
   const zoomCardRef = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; id: number } | null>(null);
   const dragMoved = useRef(false);
   const clickTimer = useRef<number | null>(null);
   const wheelAccum = useRef(0);
   const wheelLastAt = useRef(0);
   const wheelCooldown = useRef(0);
+  /** 上次因为鼠标移到某张牌而居中时的坐标。牌自己滑到光标下时不算，避免连着被带着跑 */
+  const hoverAt = useRef<{ x: number; y: number } | null>(null);
 
   /** 单击动作延后执行，给双击留出判定窗口；双击时取消耗时任务，避免放大与翻面同时发生 */
   const cancelClick = useCallback(() => {
@@ -317,13 +322,21 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   /** 卡片被删除 / 筛选后为空时不展示放大层，避免锁住页面滚动 */
   const showingZoom = zoomed && Boolean(current);
 
-  /** 以当前牌为中心，左右各展开 3 张；牌数不足时自动收窄，避免重复 */
+  /**
+   * 以当前牌为中心，左右各展开 3 张。
+   * 牌够多时两侧再各藏 1 张：切牌时沿弧线淡入淡出，而不是在边缘直接卸载，避免留下残影。
+   */
   const fanCards = useMemo(() => {
-    if (!deck.length) return [] as { offset: number; card: InsightCard }[];
-    const span = Math.min(3, Math.floor((deck.length - 1) / 2));
-    const out: { offset: number; card: InsightCard }[] = [];
+    if (!deck.length) return [] as { offset: number; card: InsightCard; edge: boolean }[];
+    const visible = Math.min(3, Math.floor((deck.length - 1) / 2));
+    const span = deck.length >= visible * 2 + 3 ? visible + 1 : visible;
+    const out: { offset: number; card: InsightCard; edge: boolean }[] = [];
     for (let offset = -span; offset <= span; offset++) {
-      out.push({ offset, card: deck[(safeIndex + offset + deck.length) % deck.length] });
+      out.push({
+        offset,
+        card: deck[(safeIndex + offset + deck.length) % deck.length],
+        edge: Math.abs(offset) > visible,
+      });
     }
     return out;
   }, [deck, safeIndex]);
@@ -334,9 +347,9 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     timers.current = [];
     lock.current = false;
     cancelClick();
+    setShufflePhase(null);
     setZoomed(false);
     setFlipped(false);
-    setWaveKey((k) => k + 1);
     setIndex(0);
   };
 
@@ -360,15 +373,14 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     });
   };
 
-  /** 换牌：整副扇形牌沿弧线重排，CSS transition 自动完成「哗」地展开 */
+  /** 换牌：同一批牌沿弧线重排，边缘牌淡入淡出，不在移动中途拆掉合成层 */
   const goTo = useCallback((target: number) => {
     if (lock.current) return;
     cancelClick();
     lock.current = true;
     setFlipped(false);
-    setWaveKey((k) => k + 1);
     setIndex(target);
-    timers.current.push(window.setTimeout(() => { lock.current = false; }, 300));
+    timers.current.push(window.setTimeout(() => { lock.current = false; }, 280));
   }, [cancelClick]);
 
   const go = useCallback((dir: 1 | -1) => {
@@ -381,12 +393,46 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     goTo((safeIndex + offset + deck.length) % deck.length);
   }, [deck.length, goTo, safeIndex]);
 
+  /** 鼠标落到某张牌上时，沿现有弧线把它滑到正中，不锁死后续移动 */
+  const focusCard = useCallback((cardIndex: number) => {
+    if (shufflePhase || lock.current || deck.length < 2) return;
+    cancelClick();
+    setFlipped(false);
+    setIndex((current) => {
+      const normalized = ((current % deck.length) + deck.length) % deck.length;
+      return normalized === cardIndex ? current : cardIndex;
+    });
+  }, [cancelClick, deck.length, shufflePhase]);
+
+  /** 洗牌：收拢成一叠 → 左右拆开 → 交错落下 → 再扇开到新的一张 */
   const shuffle = useCallback(() => {
-    if (deck.length < 2) return;
+    if (deck.length < 2 || lock.current) return;
     let next = safeIndex;
     while (next === safeIndex) next = Math.floor(Math.random() * deck.length);
-    goTo(next);
-  }, [deck.length, goTo, safeIndex]);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      goTo(next);
+      return;
+    }
+    cancelClick();
+    setZoomed(false);
+    setFlipped(false);
+    lock.current = true;
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    const at = (ms: number, fn: () => void) => {
+      timers.current.push(window.setTimeout(fn, ms));
+    };
+    setShufflePhase("gather");
+    at(300, () => setIndex(next));
+    at(380, () => setShufflePhase("split"));
+    at(700, () => setShufflePhase("riffle"));
+    at(1080, () => setShufflePhase("land"));
+    at(1560, () => setShufflePhase("deal"));
+    at(2140, () => {
+      setShufflePhase(null);
+      lock.current = false;
+    });
+  }, [cancelClick, deck.length, goTo, safeIndex]);
 
   const toggleFlip = useCallback(() => {
     if (!lock.current) setFlipped((f) => !f);
@@ -400,16 +446,34 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     }
     if (lock.current || deck.length < 2) return;
     lock.current = true;
-    setWaveKey((k) => k + 1);
     setIndex((safeIndex + offset + deck.length) % deck.length);
     setFlipped(true);
-    timers.current.push(window.setTimeout(() => { lock.current = false; }, 300));
+    timers.current.push(window.setTimeout(() => { lock.current = false; }, 280));
   }, [deck.length, safeIndex]);
 
   const closeZoom = useCallback(() => {
     cancelClick();
     setZoomed(false);
   }, [cancelClick]);
+
+  /** 把当前看到的这一面导出成 1080×1920 的图片。用离屏节点，避开放大层的 3D 翻面 */
+  const downloadCard = useCallback(async () => {
+    const node = exportRef.current;
+    if (!node || !current || saving) return;
+    setSaving(true);
+    try {
+      const dataUrl = await captureCardPng(node);
+      const safeName = current.title.replace(/[\\/:*?"<>|\s]+/g, "").slice(0, 24) || "card";
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `认知卡片-${String(safeIndex + 1).padStart(2, "0")}-${safeName}${flipped ? "-解读" : ""}.png`;
+      a.click();
+    } catch {
+      setNotice({ type: "error", text: "卡片导出失败，请再试一次" });
+    } finally {
+      setSaving(false);
+    }
+  }, [current, flipped, safeIndex, saving]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -484,8 +548,18 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const releaseDrag = () => {
     dragStart.current = null;
     setDeckVar("--drag-x", "0px");
-    setDeckVar("--tilt-x", "0deg");
-    setDeckVar("--tilt-y", "0deg");
+  };
+
+  /** 滑动已经交给牌阵本身时，拖拽位移立刻归零，避免两段位移动画叠在一起发虚 */
+  const snapDrag = () => {
+    const node = deckRef.current;
+    if (node) node.style.transition = "none";
+    setDeckVar("--drag-x", "0px");
+    if (node) {
+      requestAnimationFrame(() => {
+        if (deckRef.current) deckRef.current.style.transition = "";
+      });
+    }
   };
 
   const onFanPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -496,11 +570,6 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   };
 
   const onFanPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setDeckVar("--tilt-y", `${(nx * 9).toFixed(2)}deg`);
-    setDeckVar("--tilt-x", `${(-ny * 6).toFixed(2)}deg`);
     const start = dragStart.current;
     if (!start || start.id !== e.pointerId) return;
     const dx = e.clientX - start.x;
@@ -514,7 +583,10 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
     setDeckVar("--drag-x", "0px");
     if (!start || start.id !== e.pointerId) return;
     const dx = e.clientX - start.x;
-    if (Math.abs(dx) > 64) go(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) > 64) {
+      snapDrag();
+      go(dx < 0 ? 1 : -1);
+    }
     if (dragMoved.current) {
       window.setTimeout(() => { dragMoved.current = false; }, 0);
     }
@@ -523,6 +595,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
   const onFanPointerLeave = () => {
     releaseDrag();
     dragMoved.current = false;
+    hoverAt.current = null;
   };
 
   const submitForm = (e: React.FormEvent) => {
@@ -666,6 +739,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
             <div
               ref={stageRef}
               className="ic-fan-stage"
+              data-shuffle={shufflePhase ?? undefined}
               style={{ "--fan-accent": accent.color, "--fan-accent-soft": accent.soft } as React.CSSProperties}
               onPointerDown={onFanPointerDown}
               onPointerMove={onFanPointerMove}
@@ -680,25 +754,46 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
               <span className="ic-fan-spark ic-fan-spark-c" aria-hidden="true" />
 
               <div className="ic-fan-deck" ref={deckRef}>
-                {fanCards.map(({ offset, card }) => {
+                {fanCards.map(({ offset, card, edge }) => {
                   const abs = Math.abs(offset);
                   const active = offset === 0;
                   const rank = ((safeIndex + offset + deck.length) % deck.length) + 1;
+                  const depth = Math.min(abs, 3);
+                  const toRight = offset > 0;
+                  const riffleI = (3 - depth) * 2 + (toRight ? 1 : 0);
+                  const cardIndex = (safeIndex + offset + deck.length) % deck.length;
                   return (
                     <div
                       key={card.id}
                       className={`ic-fan-card ${active ? "is-active" : "is-side"} ${active && flipped ? "is-flipped" : ""}`}
                       data-abs={abs}
+                      data-edge={edge ? "1" : "0"}
+                      data-side={toRight ? "r" : "l"}
+                      aria-hidden={edge || undefined}
                       style={{
                         ...(active ? {} : paletteStyle(card.paletteId)),
                         "--fan-offset": offset,
                         "--fan-rot": `${offset * 9}deg`,
-                        "--fan-scale": `${1 - abs * 0.045}`,
-                        "--fan-arc": `${abs * abs * 4}px`,
-                        "--fan-z": `${-abs * 70}px`,
-                        "--fan-delay": `${abs * 55}ms`,
-                        zIndex: 20 - abs,
+                        "--fan-scale": `${1 - depth * 0.045}`,
+                        "--fan-arc": `${depth * depth * 4}px`,
+                        "--abs": abs,
+                        "--riffle-i": riffleI,
+                        "--riffle-kick": toRight ? "18px" : "-18px",
+                        "--pile-x": toRight
+                          ? "calc(-50% + min(28vw, 188px))"
+                          : "calc(-50% - min(28vw, 188px))",
+                        "--pile-rot": toRight
+                          ? `calc(${offset} * 2.2deg + 6deg)`
+                          : `calc(${offset} * 2.2deg - 6deg)`,
+                        zIndex: edge ? 0 : 20 - depth,
                       } as React.CSSProperties}
+                      onPointerEnter={(e) => {
+                        if (edge || !offset || dragStart.current || dragMoved.current) return;
+                        const prev = hoverAt.current;
+                        if (prev && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 10) return;
+                        hoverAt.current = { x: e.clientX, y: e.clientY };
+                        focusCard(cardIndex);
+                      }}
                       onClick={(e) => {
                         if (dragMoved.current) { cancelClick(); return; }
                         if (e.detail > 1) return;
@@ -728,13 +823,10 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                         : `切到第 ${rank} 张：${card.title}（单击放大、双击翻面）`}
                     >
                       {active ? (
-                        <>
-                          <div className={`ic-3d ${flipped ? "is-flipped" : ""}`}>
-                            <CardFront card={card} index={safeIndex} total={deck.length} />
-                            <CardBack card={card} />
-                          </div>
-                          <span key={`sheen-${waveKey}`} className="ic-fan-sheen" aria-hidden="true" />
-                        </>
+                        <div className={`ic-3d ${flipped ? "is-flipped" : ""}`}>
+                          <CardFront card={card} index={safeIndex} total={deck.length} />
+                          <CardBack card={card} />
+                        </div>
                       ) : (
                         <FanSideFace card={card} rank={rank} />
                       )}
@@ -742,15 +834,19 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
                   );
                 })}
               </div>
-
-              {waveKey > 0 && <span key={`wave-${waveKey}`} className="ic-fan-wave" aria-hidden="true" />}
             </div>
 
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={() => go(-1)} disabled={deck.length < 2} className="ic-ctrl">
                 <span className="text-base leading-none">←</span> 上一张
               </button>
-              <button type="button" onClick={shuffle} disabled={deck.length < 2} className="ic-ctrl ic-ctrl-main">
+              <button
+                type="button"
+                onClick={shuffle}
+                disabled={deck.length < 2}
+                className={`ic-ctrl ic-ctrl-main${shufflePhase ? " is-busy" : ""}`}
+                aria-busy={shufflePhase ? true : undefined}
+              >
                 ✦ 洗牌
               </button>
               <button type="button" onClick={() => go(1)} disabled={deck.length < 2} className="ic-ctrl">
@@ -807,7 +903,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
               </button>
             </div>
             <p className="mt-3 text-center text-xs text-text-light">
-              滚轮 / 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
+              鼠标移到卡片上即居中 · 滚轮 / 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
             </p>
           </>
         )}
@@ -1067,8 +1163,31 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
             <button type="button" className="ic-ctrl ic-ctrl-main" onClick={toggleFlip}>
               {flipped ? "看正面" : "翻面看解读"} ↻
             </button>
+            <button
+              type="button"
+              className="ic-ctrl"
+              onClick={(e) => { e.stopPropagation(); void downloadCard(); }}
+              disabled={saving}
+            >
+              {saving ? "导出中…" : "下载卡片"}
+            </button>
             <button type="button" className="ic-ctrl" onClick={() => go(1)} disabled={deck.length < 2}>下一张 →</button>
           </div>
+        </div>
+      )}
+
+      {showingZoom && current && (
+        <div
+          ref={exportRef}
+          className="ic-export-host"
+          style={paletteStyle(current.paletteId)}
+          aria-hidden
+        >
+          {flipped ? (
+            <CardBack card={current} />
+          ) : (
+            <CardFront card={current} index={safeIndex} total={deck.length} />
+          )}
         </div>
       )}
 
