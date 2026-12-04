@@ -6,6 +6,8 @@ const BUCKET = process.env.COS_BUCKET || "lyman-1258661753";
 const REGION = process.env.COS_REGION || "ap-guangzhou";
 const PREFIX = process.env.LEARN_COS_PREFIX || "thinkingmodel/learn";
 const STATE_KEY = `${PREFIX}/people.json`;
+export const LEARN_HTML_PREFIX = `${PREFIX}/htmls/`;
+export const LEARN_PUBLIC_ORIGIN = `https://${BUCKET}.cos.${REGION}.myqcloud.com`;
 
 let cosClient: COS | null = null;
 
@@ -21,7 +23,7 @@ type PutParams = Parameters<COS["putObject"]>[0];
 type GetParams = Parameters<COS["getObject"]>[0];
 
 export function publicUrl(key: string) {
-  return `https://${BUCKET}.cos.${REGION}.myqcloud.com/${key}`;
+  return `${LEARN_PUBLIC_ORIGIN}/${key}`;
 }
 
 async function put(
@@ -49,6 +51,13 @@ async function get(key: string): Promise<Buffer | string> {
   const getObject = promisify(c.getObject.bind(c)) as (params: GetParams) => Promise<{ Body?: Buffer | string }>;
   const result = await getObject({ Bucket: BUCKET, Region: REGION, Key: key });
   return result.Body || "";
+}
+
+export async function readLearnHtml(key: string): Promise<string> {
+  if (!key.startsWith(LEARN_HTML_PREFIX) || key.includes("..")) {
+    throw new Error("invalid html key");
+  }
+  return (await get(key)).toString("utf8");
 }
 
 export async function readLearnState(): Promise<unknown[]> {

@@ -19,6 +19,11 @@ type Person = {
 const STORAGE_KEY = "thinkingmodel-learn-people-v1";
 const API_STATE = "/thinkingModel/api/learn/state";
 const API_UPLOAD = "/thinkingModel/api/learn/upload";
+const API_HTML = "/thinkingModel/api/learn/html";
+
+function proxiedHtmlUrl(url: string) {
+  return `${API_HTML}?url=${encodeURIComponent(url)}`;
+}
 
 const PALETTE = [
   { label: "琥珀", value: "#f2a93b" },
@@ -637,7 +642,7 @@ export default function LearnClient() {
             <iframe
               ref={iframeRef}
               title={`${viewer.name} 的 HTML 页面`}
-              src={viewer.htmlUrl || undefined}
+              src={viewer.htmlUrl ? proxiedHtmlUrl(viewer.htmlUrl) : undefined}
               srcDoc={viewer.htmlUrl ? undefined : withScrollNotifier(viewer.html)}
               sandbox="allow-scripts allow-popups"
               referrerPolicy="no-referrer"
