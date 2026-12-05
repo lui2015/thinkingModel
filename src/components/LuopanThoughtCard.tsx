@@ -9,14 +9,14 @@ const BATCH = 6;
 const MAX_CARDS = 18;
 const PARTICLE_COUNT = 14;
 
-/** 六张牌各有细微色差，整组仍是罗胖卡片的暖橙基调 */
+/** 六种色相环绕色环，统一走亮→中→深的渐层，保证白色文字清晰 */
 const PALETTES = [
-  "linear-gradient(145deg,#F6B23C 0%,#D9761F 52%,#8A3B12 100%)",
-  "linear-gradient(145deg,#F5A65B 0%,#C25A20 52%,#6B2F16 100%)",
-  "linear-gradient(145deg,#E8903A 0%,#B4501C 52%,#632A15 100%)",
-  "linear-gradient(145deg,#FFC45C 0%,#DF7A22 52%,#93401A 100%)",
-  "linear-gradient(145deg,#F2A24A 0%,#C9631D 52%,#7A3416 100%)",
-  "linear-gradient(145deg,#EBA260 0%,#B85A23 52%,#5E2C18 100%)",
+  "linear-gradient(145deg,#F2A93B 0%,#D2741D 52%,#7A3510 100%)", // 琥珀橙
+  "linear-gradient(145deg,#F27A87 0%,#C73D61 52%,#6E173C 100%)", // 珊瑚玫红
+  "linear-gradient(145deg,#AE7CE9 0%,#7746C4 52%,#3A1C72 100%)", // 紫罗兰
+  "linear-gradient(145deg,#6C9BF2 0%,#3A62CE 52%,#1B3172 100%)", // 靛蓝
+  "linear-gradient(145deg,#4FC0D8 0%,#1E86AE 52%,#0F4568 100%)", // 青蓝
+  "linear-gradient(145deg,#4FCB9A 0%,#19916F 52%,#0B4B42 100%)", // 翡翠绿
 ];
 
 /** 用种子生成光斑偏移：渲染期保持纯函数，SSR 与客户端结果一致 */
@@ -262,7 +262,7 @@ export default function LuopanThoughtCard({ initialQuotes, fallbackPool, meta }:
           const isFlipped = flipped.has(quote.id);
           const palette = PALETTES[index % PALETTES.length];
           const faceStyle: React.CSSProperties = {
-            backgroundImage: `linear-gradient(180deg, rgba(60,22,0,.02), rgba(40,12,0,.34)), ${palette}`,
+            backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.08), rgba(0,0,0,.42)), ${palette}`,
           };
           return (
             <div
@@ -289,8 +289,8 @@ export default function LuopanThoughtCard({ initialQuotes, fallbackPool, meta }:
                         <span className="rounded-full bg-white/20 px-2 py-0.5 font-medium ring-1 ring-white/20"># {quote.topic}</span>
                         <span className="rounded-full bg-white/10 px-2 py-0.5 ring-1 ring-white/20">{quote.year} 年 · 60″</span>
                       </div>
-                      <h3 className="mt-3 text-lg font-extrabold leading-snug line-clamp-2">{quote.title}</h3>
-                      <p className="mt-2 text-xs leading-relaxed text-white/90 line-clamp-3 whitespace-pre-line">
+                      <h3 className="mt-3 text-lg font-extrabold leading-snug">{quote.title}</h3>
+                      <p className="mt-2 text-xs leading-relaxed text-white/90 whitespace-pre-line">
                         &ldquo;{quote.text}&rdquo;
                       </p>
                       <div className="mt-auto pt-3 flex items-center justify-between gap-2 text-[11px] text-white/75">
@@ -303,12 +303,12 @@ export default function LuopanThoughtCard({ initialQuotes, fallbackPool, meta }:
                       <div className="text-[11px] uppercase tracking-[0.15em] text-white/75 font-semibold">
                         一句话看点
                       </div>
-                      <p className="mt-2 text-sm font-semibold leading-relaxed line-clamp-3">{quote.highlight}</p>
+                      <p className="mt-2 text-sm font-semibold leading-relaxed">{quote.highlight}</p>
                       <div className="my-3 h-px bg-white/25" />
                       <div className="text-[11px] uppercase tracking-[0.15em] text-white/75 font-semibold">
                         金句原文 · 未改写
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-white/90 line-clamp-5 whitespace-pre-line">
+                      <p className="mt-2 text-xs leading-relaxed text-white/90 whitespace-pre-line">
                         {quote.text}
                       </p>
                       <div className="mt-auto pt-2 text-[11px] text-white/75">再点一次返回正面 ↺</div>
