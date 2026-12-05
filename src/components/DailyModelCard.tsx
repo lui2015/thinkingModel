@@ -26,34 +26,10 @@ function mixWithBlack(hex: string, ratio = 0.3): string {
   return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
 }
 
-const PARTICLE_COUNT = 14;
-
-/** 用种子生成光斑偏移：渲染期保持纯函数，SSR 与客户端结果一致 */
-function makeParticles(seed: number) {
-  let state = seed * 9301 + 49297;
-  const rand = () => {
-    state = (state * 9301 + 49297) % 233280;
-    return state / 233280;
-  };
-  return Array.from({ length: PARTICLE_COUNT }).map(() => {
-    const angle = rand() * Math.PI * 2;
-    const distance = 60 + rand() * 90;
-    const size = 4 + rand() * 6;
-    const delay = rand() * 120;
-    return {
-      px: `${Math.cos(angle) * distance}px`,
-      py: `${Math.sin(angle) * distance}px`,
-      size,
-      delay,
-    };
-  });
-}
-
 export default function DailyModelCard({ initialModel, models, dateLabel }: DailyModelCardProps) {
   const [model, setModel] = useState<MentalModel>(initialModel);
-  // idle = 稳定；out = 翻出；in = 翻入
+  // idle = 稳定；out = 淡出；in = 淡入
   const [phase, setPhase] = useState<"idle" | "out" | "in">("idle");
-  const [burstKey, setBurstKey] = useState(0); // 每次点击触发一组新的光斑/粒子
   const lockRef = useRef(false);
 
   const category = useMemo(() => getCategoryById(model.category), [model.category]);
@@ -61,9 +37,6 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
   const catColor = category?.color ?? "#6C5CE7";
   const gradientFrom = catColor;
   const gradientTo = mixWithBlack(catColor, 0.45);
-
-  // 预生成粒子偏移（只随 burstKey 变化，SSR 与客户端一致）
-  const particles = useMemo(() => makeParticles(burstKey), [burstKey]);
 
   const pickRandom = useCallback(() => {
     if (models.length <= 1) return model;
@@ -81,39 +54,34 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
       if (lockRef.current) return;
       lockRef.current = true;
 
-      setBurstKey((k) => k + 1); // 触发光斑 + 光环 + 粒子
       setPhase("out");
 
-      // 翻出结束 -> 换内容 -> 翻入
+      // 淡出结束 -> 换内容 -> 淡入
       window.setTimeout(() => {
         setModel(pickRandom());
         setPhase("in");
-      }, 360);
+      }, 140);
 
-      // 翻入结束 -> idle，解锁
+      // 淡入结束 -> idle，解锁
       window.setTimeout(() => {
         setPhase("idle");
         lockRef.current = false;
-      }, 360 + 420);
+      }, 140 + 240);
     },
     [pickRandom]
   );
 
-  const contentFlipClass =
-    phase === "out" ? "daily-flip-out" : phase === "in" ? "daily-flip-in" : "";
+  const contentSwapClass =
+    phase === "out" ? "daily-swap-out" : phase === "in" ? "daily-swap-in" : "";
   const isAnimating = phase !== "idle";
 
   return (
     <Link href={`/models/${model.slug}`} className="block group">
       <div
-        className={`relative overflow-hidden rounded-3xl p-6 sm:p-8 text-white shadow-xl transition-[transform,box-shadow,background] duration-500 ease-out hover:-translate-y-0.5 ${
-          isAnimating ? "daily-bump" : ""
-        }`}
+        className="relative overflow-hidden rounded-3xl p-6 sm:p-8 text-white shadow-xl transition-transform duration-300 ease-out hover:-translate-y-0.5"
         style={{
           background: `linear-gradient(135deg, ${gradientFrom} 0%, ${gradientTo} 100%)`,
-          boxShadow: isAnimating
-            ? `0 30px 60px -20px ${catColor}aa, 0 0 0 1px ${catColor}33 inset`
-            : `0 20px 40px -18px ${catColor}66`,
+          boxShadow: `0 20px 40px -18px ${catColor}66`,
         }}
       >
         {/* 背景装饰 */}
@@ -129,11 +97,6 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
           {model.icon}
         </div>
 
-        {/* 光斑扫过（每次点击重建） */}
-        {burstKey > 0 && (
-          <div key={`shimmer-${burstKey}`} className="daily-shimmer" />
-        )}
-
         {/* Header */}
         <div className="relative flex items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -144,40 +107,8 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
             <span className="text-xs text-white/60 tabular-nums">{dateLabel}</span>
           </div>
 
-          {/* 换一个按钮 + 粒子爆发点 */}
+          {/* 换一个按钮 */}
           <div className="relative">
-            {/* 粒子爆发 */}
-            {burstKey > 0 && (
-              <div
-                key={`burst-${burstKey}`}
-                className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
-                aria-hidden
-              >
-                {/* 光环 */}
-                <span
-                  className="daily-ring absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full"
-                  style={{ boxShadow: `0 0 0 2px #fff, 0 0 18px 4px ${catColor}` }}
-                />
-                {particles.map((p, i) => (
-                  <span
-                    key={i}
-                    className="daily-particle absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                    style={
-                      {
-                        width: p.size,
-                        height: p.size,
-                        background: i % 2 === 0 ? "#fff" : catColor,
-                        boxShadow: `0 0 8px ${i % 2 === 0 ? "#fff" : catColor}`,
-                        animationDelay: `${p.delay}ms`,
-                        ["--px" as string]: p.px,
-                        ["--py" as string]: p.py,
-                      } as React.CSSProperties
-                    }
-                  />
-                ))}
-              </div>
-            )}
-
             <button
               type="button"
               onClick={handleRefresh}
@@ -188,7 +119,7 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
             >
               <svg
                 className={`w-3.5 h-3.5 transition-transform ${
-                  isAnimating ? "animate-[spin_0.8s_cubic-bezier(.22,1,.36,1)]" : ""
+                  isAnimating ? "animate-[spin_0.38s_cubic-bezier(.22,1,.36,1)]" : ""
                 }`}
                 fill="none"
                 stroke="currentColor"
@@ -206,12 +137,9 @@ export default function DailyModelCard({ initialModel, models, dateLabel }: Dail
           </div>
         </div>
 
-        {/* 翻转内容舞台 */}
-        <div className="relative [perspective:1200px]">
-          <div
-            className={`[transform-style:preserve-3d] ${contentFlipClass}`}
-            style={{ willChange: "transform, filter, opacity" }}
-          >
+        {/* 内容舞台 */}
+        <div className="relative">
+          <div className={contentSwapClass}>
             {/* Body */}
             <div className="relative flex items-start gap-5">
               {/* Icon 圆形徽标 */}
