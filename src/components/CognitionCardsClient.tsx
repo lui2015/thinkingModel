@@ -26,6 +26,8 @@ interface CategoryOption {
 interface Props {
   cards: InsightCard[];
   categories: CategoryOption[];
+  embedded?: boolean;
+  wide?: boolean;
 }
 
 type DeckSource = "library" | "mine";
@@ -245,7 +247,8 @@ function FanSideFace({ card, rank }: { card: InsightCard; rank: number }) {
   );
 }
 
-export default function CognitionCardsClient({ cards, categories }: Props) {
+export default function CognitionCardsClient({ cards, categories, embedded = false, wide = false }: Props) {
+  const Heading = embedded ? "h2" : "h1";
   const custom = useSyncExternalStore(subscribeCustom, readCustomCards, () => EMPTY_CARDS);
   const [source, setSource] = useState<DeckSource>("library");
   const [category, setCategory] = useState("all");
@@ -626,7 +629,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
         className="relative overflow-hidden border-b border-border"
         style={{ background: "linear-gradient(to bottom, var(--hero-from), var(--hero-via) 60%, var(--hero-to))" }}
       >
-        <div className={`max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 ${introOpen ? "pt-10 pb-7" : "py-3"}`}>
+        <div className={`${wide ? "max-w-7xl" : "max-w-6xl"} mx-auto px-4 sm:px-6 lg:px-8 ${introOpen ? "pt-10 pb-7" : "py-3"}`}>
           {!introOpen ? (
             <button
               type="button"
@@ -669,7 +672,7 @@ export default function CognitionCardsClient({ cards, categories }: Props) {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-bold tracking-wide">
                 ✦ DAILY INSIGHT
               </span>
-              <h1 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-text">认知卡片</h1>
+              <Heading className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-text">认知卡片</Heading>
               <p className="mt-2 max-w-xl text-sm sm:text-base text-text-secondary leading-relaxed">
                 把 {cards.length} 个思维模型翻成一张张能随手刷的洞察卡；也可以上传自己的内容，生成专属卡片。
               </p>
