@@ -10,6 +10,7 @@ const navLinks = [
   { href: "/models", label: "模型库", alsoActiveFor: ["/graph"] },
   { href: "/cards", label: "认知卡片", alsoActiveFor: [] },
   { href: "/learn", label: "跟谁学", alsoActiveFor: [] },
+  { href: "/communication", label: "沟通与表达", alsoActiveFor: [] },
 ];
 
 function isLinkActive(pathname: string, href: string, alsoActiveFor: string[]) {

@@ -4,10 +4,15 @@ import { promisify } from "node:util";
 
 const BUCKET = process.env.COS_BUCKET || "lyman-1258661753";
 const REGION = process.env.COS_REGION || "ap-guangzhou";
-const PREFIX = process.env.LEARN_COS_PREFIX || "thinkingmodel/learn";
+const ROOT_PREFIX = "thinkingmodel";
+const PREFIX = process.env.LEARN_COS_PREFIX || `${ROOT_PREFIX}/learn`;
 const STATE_KEY = `${PREFIX}/people.json`;
 export const LEARN_HTML_PREFIX = `${PREFIX}/htmls/`;
 export const LEARN_PUBLIC_ORIGIN = `https://${BUCKET}.cos.${REGION}.myqcloud.com`;
+
+export const COMMUNICATION_PREFIX = process.env.COMMUNICATION_COS_PREFIX || `${ROOT_PREFIX}/communication`;
+const COMMUNICATION_STATE_KEY = `${COMMUNICATION_PREFIX}/documents.json`;
+export const COMMUNICATION_HTML_PREFIX = `${COMMUNICATION_PREFIX}/htmls/`;
 
 let cosClient: COS | null = null;
 
@@ -21,6 +26,7 @@ function client(): COS {
 
 type PutParams = Parameters<COS["putObject"]>[0];
 type GetParams = Parameters<COS["getObject"]>[0];
+type DeleteParams = Parameters<COS["deleteObject"]>[0];
 
 export function publicUrl(key: string) {
   return `${LEARN_PUBLIC_ORIGIN}/${key}`;
@@ -84,4 +90,43 @@ export async function uploadLearnFile(kind: LearnUploadKind, data: Buffer, conte
   const key = `${PREFIX}/${kind}s/${id}.${ext}`;
   await put(key, data, contentType, "public-read", "inline");
   return { key, url: publicUrl(key) };
+}
+
+export async function readCommunicationHtml(key: string): Promise<string> {
+  if (!key.startsWith(COMMUNICATION_HTML_PREFIX) || key.includes("..")) {
+    throw new Error("invalid html key");
+  }
+  return (await get(key)).toString("utf8");
+}
+
+export async function readCommunicationState(): Promise<unknown[]> {
+  try {
+    const raw = await get(COMMUNICATION_STATE_KEY);
+    const parsed: unknown = JSON.parse(raw.toString("utf8"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    const cosError = error as { code?: string; statusCode?: number };
+    if (cosError?.code === "NoSuchKey" || cosError?.statusCode === 404) return [];
+    throw error;
+  }
+}
+
+export async function writeCommunicationState(documents: unknown[]): Promise<void> {
+  await put(COMMUNICATION_STATE_KEY, JSON.stringify(documents), "application/json; charset=utf-8", "private");
+}
+
+export async function uploadCommunicationHtml(data: Buffer, contentType: string) {
+  const id = randomUUID().replace(/-/g, "").slice(0, 16);
+  const key = `${COMMUNICATION_HTML_PREFIX}${id}.html`;
+  await put(key, data, contentType, "public-read", "inline");
+  return { key, url: publicUrl(key) };
+}
+
+export async function deleteCommunicationHtml(key: string): Promise<void> {
+  if (!key.startsWith(COMMUNICATION_HTML_PREFIX) || key.includes("..")) {
+    throw new Error("invalid html key");
+  }
+  const c = client();
+  const deleteObject = promisify(c.deleteObject.bind(c)) as (params: DeleteParams) => Promise<unknown>;
+  await deleteObject({ Bucket: BUCKET, Region: REGION, Key: key });
 }
