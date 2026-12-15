@@ -99,20 +99,62 @@ export async function readCommunicationHtml(key: string): Promise<string> {
   return (await get(key)).toString("utf8");
 }
 
-export async function readCommunicationState(): Promise<unknown[]> {
+export type CommunicationState = {
+  documents: unknown[];
+  categories: string[];
+};
+
+export function normalizeCategories(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const name = item.trim();
+    if (!name || name === "未分类" || seen.has(name)) continue;
+    seen.add(name);
+  }
+  return [...seen];
+}
+
+export function categoriesFromDocuments(documents: unknown[]): string[] {
+  const names: unknown[] = [];
+  for (const item of documents) {
+    if (item && typeof item === "object") {
+      names.push((item as { category?: unknown }).category);
+    }
+  }
+  return normalizeCategories(names);
+}
+
+export async function readCommunicationState(): Promise<CommunicationState> {
   try {
     const raw = await get(COMMUNICATION_STATE_KEY);
     const parsed: unknown = JSON.parse(raw.toString("utf8"));
-    return Array.isArray(parsed) ? parsed : [];
+    if (Array.isArray(parsed)) {
+      return { documents: parsed, categories: categoriesFromDocuments(parsed) };
+    }
+    if (parsed && typeof parsed === "object") {
+      const state = parsed as { documents?: unknown; categories?: unknown };
+      const documents = Array.isArray(state.documents) ? state.documents : [];
+      const categories = normalizeCategories(state.categories);
+      return {
+        documents,
+        categories: categories.length ? categories : categoriesFromDocuments(documents),
+      };
+    }
+    return { documents: [], categories: [] };
   } catch (error) {
     const cosError = error as { code?: string; statusCode?: number };
-    if (cosError?.code === "NoSuchKey" || cosError?.statusCode === 404) return [];
+    if (cosError?.code === "NoSuchKey" || cosError?.statusCode === 404) {
+      return { documents: [], categories: [] };
+    }
     throw error;
   }
 }
 
-export async function writeCommunicationState(documents: unknown[]): Promise<void> {
-  await put(COMMUNICATION_STATE_KEY, JSON.stringify(documents), "application/json; charset=utf-8", "private");
+export async function writeCommunicationState(documents: unknown[], categories: string[]): Promise<void> {
+  const state: CommunicationState = { documents, categories: normalizeCategories(categories) };
+  await put(COMMUNICATION_STATE_KEY, JSON.stringify(state), "application/json; charset=utf-8", "private");
 }
 
 export async function uploadCommunicationHtml(data: Buffer, contentType: string) {
