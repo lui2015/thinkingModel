@@ -1,7 +1,7 @@
 import CommunicationClient from "@/components/CommunicationClient";
 
 export const metadata = {
-  title: "沟通与表达",
+  title: "学什么",
   description: "上传并管理沟通表达相关的 HTML 学习文档。",
 };
 

@@ -256,7 +256,7 @@ export default function CommunicationClient() {
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-text sm:text-3xl">沟通与表达</h1>
+            <h1 className="text-2xl font-bold text-text sm:text-3xl">学什么</h1>
             <p className="mt-2 text-sm text-text-secondary">上传并整理 HTML 学习文档，随时打开复习沟通与表达知识。</p>
           </div>
           <div className="flex items-center gap-2">
