@@ -32,13 +32,8 @@ export default function HomePage() {
     <div className="min-h-screen">
       <h1 className="sr-only">思维模型库首页 · 每日一模型、认知卡片与罗胖思考</h1>
 
-      {/* Daily Model */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
-        <DailyModelCard initialModel={daily} models={models} dateLabel={dailyDateLabel} />
-      </section>
-
-      {/* 认知卡片 · 每日一模型下方 */}
-      <div className="pt-6 sm:pt-8">
+      {/* 认知卡片 */}
+      <div className="pt-8 sm:pt-10">
         <CognitionCardsClient cards={insightCards} categories={insightCategories} embedded wide />
       </div>
 
@@ -67,6 +62,11 @@ export default function HomePage() {
             </Link>
           ))}
         </div>
+      </section>
+
+      {/* Daily Model */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+        <DailyModelCard initialModel={daily} models={models} dateLabel={dailyDateLabel} />
       </section>
 
       {/* Featured Models */}
