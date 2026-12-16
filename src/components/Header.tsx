@@ -8,7 +8,6 @@ import ThemeSwitcher from "./ThemeSwitcher";
 const navLinks = [
   { href: "/", label: "首页", alsoActiveFor: [] },
   { href: "/models", label: "模型库", alsoActiveFor: ["/graph"] },
-  { href: "/cards", label: "认知卡片", alsoActiveFor: [] },
   { href: "/communication", label: "学什么", alsoActiveFor: [] },
   { href: "/learn", label: "跟谁学", alsoActiveFor: [] },
 ];
