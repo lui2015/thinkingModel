@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ModelCard from "@/components/ModelCard";
 import DailyModelCard from "@/components/DailyModelCard";
+import CognitionCardsClient from "@/components/CognitionCardsClient";
 import LuopanThoughtCard from "@/components/LuopanThoughtCard";
 import {
   categories,
@@ -10,6 +11,7 @@ import {
   getLatestModels,
 } from "@/lib/models-data";
 import { getLuopanFallbackPool, luopanMeta } from "@/lib/luopan-quotes";
+import { buildInsightCards, getInsightCategories } from "@/lib/cognition-cards-data";
 
 /** 今日金句按 UTC 日期变化，每小时重新生成一次静态页 */
 export const revalidate = 3600;
@@ -19,6 +21,8 @@ export default function HomePage() {
   const daily = getDailyModel();
   const latest = getLatestModels(6);
   const luopanPool = getLuopanFallbackPool(24);
+  const insightCards = buildInsightCards();
+  const insightCategories = getInsightCategories();
   const initialQuotes = luopanPool.slice(0, 6);
   const fallbackPool = luopanPool.slice(6);
   const nowUtc = new Date();
@@ -26,12 +30,17 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen">
-      <h1 className="sr-only">思维模型库首页 · 每日一模型与罗胖思考</h1>
+      <h1 className="sr-only">思维模型库首页 · 每日一模型、认知卡片与罗胖思考</h1>
 
       {/* Daily Model */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
         <DailyModelCard initialModel={daily} models={models} dateLabel={dailyDateLabel} />
       </section>
+
+      {/* 认知卡片 · 每日一模型下方 */}
+      <div className="pt-6 sm:pt-8">
+        <CognitionCardsClient cards={insightCards} categories={insightCategories} embedded wide />
+      </div>
 
       {/* 罗胖思考 · 60 秒 · 多张卡组 */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
