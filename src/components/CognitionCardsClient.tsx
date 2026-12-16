@@ -37,6 +37,8 @@ interface Notice {
   text: string;
 }
 
+const AUTOPLAY_INTERVAL_MS = 4200;
+
 const emptyForm = {
   topic: "",
   title: "",
@@ -216,7 +218,7 @@ function CardBack({ card }: { card: InsightCard }) {
             查看完整模型 →
           </Link>
         )}
-        <footer className="ic-back-foot">双击翻回正面 · 滚轮 / 拖动换卡 · 单击收起</footer>
+        <footer className="ic-back-foot">双击翻回正面 · 自动滚动展示 · 单击收起</footer>
       </div>
     </div>
   );
@@ -277,11 +279,6 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
   const dragStart = useRef<{ x: number; id: number } | null>(null);
   const dragMoved = useRef(false);
   const clickTimer = useRef<number | null>(null);
-  const wheelAccum = useRef(0);
-  const wheelLastAt = useRef(0);
-  const wheelCooldown = useRef(0);
-  /** 当前指针是否在中间大卡片上：空白区域和侧牌上的滚轮不再切牌 */
-  const hoveringActive = useRef(false);
 
   /** 单击动作延后执行，给双击留出判定窗口；双击时取消耗时任务，避免放大与翻面同时发生 */
   const cancelClick = useCallback(() => {
@@ -477,39 +474,15 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
     return () => window.removeEventListener("keydown", onKey);
   }, [closeZoom, go, panelOpen, toggleFlip]);
 
-  /** 滚轮 / 触控板横滑切牌：React 的 onWheel 是被动监听，这里用原生监听才能阻止页面滚动 */
+  /** 自动轮播：放大查看或管理面板打开时暂停，手动切牌后重新计时 */
   useEffect(() => {
-    const nodes = [stageRef.current, zoomRef.current].filter(
-      (n): n is HTMLDivElement => n !== null
-    );
-    if (!nodes.length) return;
-    const onWheel = (e: WheelEvent) => {
-      if (panelOpen || deck.length < 2 || !current) return;
-      const inFan = stageRef.current?.contains(e.target as Node) ?? false;
-      if (inFan && !hoveringActive.current) return;
-      const dominant = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
-      const delta = dominant * unit;
-      if (!delta) return;
-      e.preventDefault();
-      const now = performance.now();
-      if (now - wheelLastAt.current > 220) wheelAccum.current = 0;
-      wheelLastAt.current = now;
-      if (now < wheelCooldown.current) {
-        wheelAccum.current = 0;
-        return;
-      }
-      wheelAccum.current += delta;
-      if (Math.abs(wheelAccum.current) < 36) return;
-      const dir: 1 | -1 = wheelAccum.current > 0 ? 1 : -1;
-      wheelAccum.current = 0;
-      wheelCooldown.current = now + 340;
-      cancelClick();
-      go(dir);
-    };
-    nodes.forEach((n) => n.addEventListener("wheel", onWheel, { passive: false }));
-    return () => nodes.forEach((n) => n.removeEventListener("wheel", onWheel));
-  }, [cancelClick, current, deck.length, go, panelOpen, showingZoom]);
+    if (panelOpen || showingZoom || deck.length < 2) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || lock.current) return;
+      go(1);
+    }, AUTOPLAY_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [deck.length, go, panelOpen, showingZoom]);
 
   useEffect(() => {
     if (!showingZoom) return;
@@ -574,7 +547,6 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
   const onFanPointerLeave = () => {
     releaseDrag();
     dragMoved.current = false;
-    hoveringActive.current = false;
   };
 
   const submitForm = (e: React.FormEvent) => {
@@ -825,8 +797,6 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
                           : `calc(${offset} * 2.2deg - 6deg)`,
                         zIndex: edge ? 0 : 20 - depth,
                       } as React.CSSProperties}
-                      onPointerEnter={() => { if (active) hoveringActive.current = true; }}
-                      onPointerLeave={() => { if (active) hoveringActive.current = false; }}
                       onClick={(e) => {
                         if (!active) return;
                         if (dragMoved.current) { cancelClick(); return; }
@@ -850,7 +820,7 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
                       } : undefined}
                       role={active ? "button" : undefined}
                       tabIndex={active ? 0 : undefined}
-                      aria-label={active ? `放大第 ${rank} 张：${card.title}（双击翻面、滚轮切换）` : undefined}
+                      aria-label={active ? `放大第 ${rank} 张：${card.title}（双击翻面、自动轮播）` : undefined}
                     >
                       {active ? (
                         <div className={`ic-3d ${flipped ? "is-flipped" : ""}`}>
@@ -933,7 +903,7 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
               </button>
             </div>
             <p className="mt-3 text-center text-xs text-text-light">
-              在大卡片上滚轮 / 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
+              自动滚动展示 · 左右拖动切换 · 单击放大 · 双击翻面看解读 · ← → 切牌 · 空格翻面 · Esc 关闭
             </p>
           </>
         )}
@@ -1152,7 +1122,7 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
             <span className="ic-zoom-count">
               {String(safeIndex + 1).padStart(2, "0")} / {String(deck.length).padStart(2, "0")}
             </span>
-            <span className="ic-zoom-hint">滚轮切牌 · 双击翻面 · 单击卡片 / 空白处或 Esc 收起</span>
+            <span className="ic-zoom-hint">双击翻面 · 单击卡片 / 空白处或 Esc 收起</span>
             <button type="button" className="ic-zoom-close" onClick={closeZoom} aria-label="收起放大的卡片">✕</button>
           </div>
 
