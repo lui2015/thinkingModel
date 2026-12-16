@@ -597,6 +597,7 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
 
   return (
     <>
+      {!embedded && (
       <section
         className="relative overflow-hidden border-b border-border"
         style={{ background: "linear-gradient(to bottom, var(--hero-from), var(--hero-via) 60%, var(--hero-to))" }}
@@ -743,6 +744,7 @@ export default function CognitionCardsClient({ cards, categories, embedded = fal
           )}
         </div>
       </section>
+      )}
 
       <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-16">
         {current ? (
