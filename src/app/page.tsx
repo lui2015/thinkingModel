@@ -66,23 +66,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* CTA */}
-      <section className="bg-gradient-to-r from-primary to-primary-dark py-16 sm:py-20">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-2xl sm:text-3xl font-bold text-white">开始构建你的思维模型体系</h2>
-          <p className="mt-4 text-white/70 text-lg">查理·芒格说：你必须知道重要学科的重要理论，并经常使用它们。</p>
-          <Link
-            href="/models"
-            className="mt-8 inline-flex items-center gap-2 bg-surface-solid text-primary font-semibold px-8 py-3.5 rounded-xl hover:shadow-lg transition-all hover:-translate-y-0.5"
-          >
-            浏览所有模型
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-            </svg>
-          </Link>
-        </div>
-      </section>
     </div>
   );
 }
