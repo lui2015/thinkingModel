@@ -4,7 +4,6 @@ import DailyModelCard from "@/components/DailyModelCard";
 import CognitionCardsClient from "@/components/CognitionCardsClient";
 import LuopanThoughtCard from "@/components/LuopanThoughtCard";
 import {
-  categories,
   models,
   getFeaturedModels,
   getDailyModel,
@@ -42,30 +41,8 @@ export default function HomePage() {
         <LuopanThoughtCard initialQuotes={initialQuotes} fallbackPool={fallbackPool} meta={luopanMeta} />
       </section>
 
-      {/* Category Navigation */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-        <div className="text-center mb-10">
-          <h2 className="text-2xl sm:text-3xl font-bold text-text">探索分类</h2>
-          <p className="text-text-secondary mt-2">10 大维度，覆盖决策、认知、系统、沟通等核心能力</p>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              href={`/models?category=${cat.id}`}
-              className="group flex flex-col items-center gap-2 p-4 sm:p-5 rounded-2xl border border-border bg-card hover:border-transparent hover:shadow-lg transition-all"
-              style={{ "--cat-color": cat.color } as React.CSSProperties}
-            >
-              <span className="text-3xl group-hover:scale-110 transition-transform">{cat.icon}</span>
-              <span className="text-sm font-semibold text-text group-hover:text-[var(--cat-color)] transition-colors">{cat.name}</span>
-              <span className="text-xs text-text-light hidden sm:block text-center">{cat.description}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       {/* Daily Model */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 pb-8 sm:pb-10">
         <DailyModelCard initialModel={daily} models={models} dateLabel={dailyDateLabel} />
       </section>
 
