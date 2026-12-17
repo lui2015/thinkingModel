@@ -7,7 +7,6 @@ import {
   models,
   getFeaturedModels,
   getDailyModel,
-  getLatestModels,
 } from "@/lib/models-data";
 import { getLuopanFallbackPool, luopanMeta } from "@/lib/luopan-quotes";
 import { buildInsightCards, getInsightCategories } from "@/lib/cognition-cards-data";
@@ -18,7 +17,6 @@ export const revalidate = 3600;
 export default function HomePage() {
   const featured = getFeaturedModels();
   const daily = getDailyModel();
-  const latest = getLatestModels(6);
   const luopanPool = getLuopanFallbackPool(24);
   const insightCards = buildInsightCards();
   const insightCategories = getInsightCategories();
@@ -66,27 +64,6 @@ export default function HomePage() {
               <ModelCard key={model.id} model={model} />
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* Latest Updates */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-        <div className="flex items-center justify-between mb-10">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-text">最近更新</h2>
-            <p className="text-text-secondary mt-1">持续收录优质思维模型</p>
-          </div>
-          <Link href="/models" className="text-sm font-medium text-primary hover:text-primary-dark transition-colors flex items-center gap-1">
-            查看全部
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {latest.map((model) => (
-            <ModelCard key={model.id} model={model} />
-          ))}
         </div>
       </section>
 
